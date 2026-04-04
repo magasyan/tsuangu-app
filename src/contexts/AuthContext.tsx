@@ -31,15 +31,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [storeDeleted, setStoreDeleted] = useState(false);
 
   useEffect(() => {
+    // Firestoreが応答しなくても10秒で強制的にloading解除
+    const timeout = setTimeout(() => setLoading(false), 10000);
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       if (!firebaseUser) {
+        clearTimeout(timeout);
         setProfile(null);
         setLoading(false);
         setStoreDeleted(false);
       }
     });
-    return unsubscribe;
+    return () => {
+      clearTimeout(timeout);
+      unsubscribe();
+    };
   }, []);
 
   // ユーザープロフィールをリアルタイム監視
