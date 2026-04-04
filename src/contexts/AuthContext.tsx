@@ -45,14 +45,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ユーザープロフィールをリアルタイム監視
   useEffect(() => {
     if (!user) return;
-    const unsubscribe = onSnapshot(doc(db, 'users', user.uid), (snap) => {
-      if (snap.exists()) {
-        setProfile({ uid: snap.id, ...snap.data() } as UserProfile);
-      } else {
+    const unsubscribe = onSnapshot(
+      doc(db, 'users', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          setProfile({ uid: snap.id, ...snap.data() } as UserProfile);
+        } else {
+          setProfile(null);
+        }
+        setLoading(false);
+      },
+      (error) => {
+        console.error('Failed to load user profile:', error);
         setProfile(null);
-      }
-      setLoading(false);
-    });
+        setLoading(false);
+      },
+    );
     return unsubscribe;
   }, [user]);
 

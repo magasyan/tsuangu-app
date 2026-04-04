@@ -53,6 +53,7 @@ export default function PostCreate() {
   };
 
   const removeImage = () => {
+    if (imagePreview) URL.revokeObjectURL(imagePreview);
     setImageFile(null);
     setImagePreview('');
     if (fileRef.current) fileRef.current.value = '';
