@@ -7,7 +7,7 @@ import BottomNav from '../components/BottomNav';
 import type { Manual } from '../types';
 
 export default function Manuals() {
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   const [manuals, setManuals] = useState<Manual[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);

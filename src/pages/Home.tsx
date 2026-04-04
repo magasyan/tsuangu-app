@@ -128,7 +128,6 @@ export default function Home() {
   // クライアント側でフィルタ + ソート（仕様準拠）
   const uid = user?.uid ?? '';
   const myScope = profile?.scopeLabel;
-  const memoPriorityOrder = { '至急': 0, '今日中': 1, '明日対応': 2 };
   const taskPriorityOrder = { '至急': 0, '今日中': 1, '後でOK': 2 };
 
   // 自分に見える投稿のみ（管理者は全部見える）
