@@ -1,16 +1,28 @@
 import { useEffect, useState } from 'react';
-import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import BottomNav from '../components/BottomNav';
-import type { Memo, MemoPriority } from '../types';
+import type { Memo, MemoPriority, MemoStatus } from '../types';
+
+const statusBadge: Record<MemoStatus, string> = {
+  '未確認': 'bg-gray-100 text-gray-600',
+  '確認済み': 'bg-blue-100 text-blue-700',
+  'タスク化済み': 'bg-purple-100 text-purple-700',
+  '責任者確認済み': 'bg-green-100 text-green-700',
+  '保留': 'bg-amber-100 text-amber-700',
+};
 
 export default function Memos() {
+  const { user, profile } = useAuth();
   const [memos, setMemos] = useState<Memo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<'active' | 'archived'>('active');
 
   useEffect(() => {
-    const q = query(collection(db, 'memos'), orderBy('createdAt', 'desc'));
+    if (!profile?.storeId) return;
+    const q = query(collection(db, 'memos'), where('storeId', '==', profile.storeId), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map((doc) => ({
         id: doc.id,
@@ -20,7 +32,7 @@ export default function Memos() {
       setLoading(false);
     });
     return unsubscribe;
-  }, []);
+  }, [profile?.storeId]);
 
   const priorityStyle: Record<MemoPriority, string> = {
     '至急': 'bg-red-100 text-red-700',
@@ -47,8 +59,14 @@ export default function Memos() {
     return '';
   };
 
-  // アーカイブ済みを除外
-  const visibleMemos = memos.filter((m) => !m.isArchived);
+  const uid = user?.uid ?? '';
+  const activeMemos = memos.filter((m) => !m.isArchived);
+  const archivedMemos = memos.filter((m) => m.isArchived);
+  const displayMemos = filter === 'active' ? activeMemos : archivedMemos;
+
+  // 自分が未確認かチェック
+  const isUnconfirmed = (memo: Memo) =>
+    !(memo.confirmedBy ?? []).some((c) => c.uid === uid);
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
@@ -62,60 +80,93 @@ export default function Memos() {
             + 新規作成
           </Link>
         </div>
+        {/* フィルタータブ */}
+        <div className="max-w-lg mx-auto flex gap-2 mt-3">
+          <button
+            onClick={() => setFilter('active')}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              filter === 'active'
+                ? 'bg-blue-500 text-white'
+                : 'bg-gray-100 text-gray-500'
+            }`}
+          >
+            対応中（{activeMemos.length}）
+          </button>
+          <button
+            onClick={() => setFilter('archived')}
+            className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              filter === 'archived'
+                ? 'bg-blue-500 text-white'
+                : 'bg-gray-100 text-gray-500'
+            }`}
+          >
+            保管済み（{archivedMemos.length}）
+          </button>
+        </div>
       </header>
 
       <main className="max-w-lg mx-auto px-4 py-4">
         {loading ? (
           <p className="text-center text-gray-400 text-sm py-8">読み込み中...</p>
-        ) : visibleMemos.length === 0 ? (
-          <p className="text-center text-gray-400 text-sm py-8">メモはまだありません</p>
+        ) : displayMemos.length === 0 ? (
+          <p className="text-center text-gray-400 text-sm py-8">
+            {filter === 'active' ? 'メモはまだありません' : '保管済みのメモはありません'}
+          </p>
         ) : (
           <ul className="space-y-3">
-            {visibleMemos.map((memo) => (
-              <li key={memo.id}>
-                <Link
-                  to={`/memos/${memo.id}`}
-                  className="block bg-white rounded-xl border border-gray-200 px-4 py-3 active:bg-gray-50 transition-colors"
-                >
-                  {/* 上段: カテゴリ + 優先度 */}
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        categoryStyle[memo.category] ?? 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {memo.category}
-                    </span>
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        priorityStyle[memo.priority] ?? 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {memo.priority}
-                    </span>
-                    {memo.isImportant && (
-                      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-red-500 text-white">
-                        重要
+            {displayMemos.map((memo) => {
+              const unconfirmed = isUnconfirmed(memo);
+              const status: MemoStatus = memo.status ?? '未確認';
+
+              return (
+                <li key={memo.id}>
+                  <Link
+                    to={`/memos/${memo.id}`}
+                    className={`block bg-white rounded-xl border px-4 py-3 active:bg-gray-50 transition-colors ${
+                      unconfirmed && filter === 'active' ? 'border-amber-300' : 'border-gray-200'
+                    }`}
+                  >
+                    {/* 上段: カテゴリ + 優先度 + ステータス */}
+                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${(memo.category && categoryStyle[memo.category]) ?? 'bg-gray-100 text-gray-600'}`}>
+                        {memo.category ?? ''}
                       </span>
-                    )}
-                  </div>
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${priorityStyle[memo.priority] ?? 'bg-gray-100 text-gray-600'}`}>
+                        {memo.priority}
+                      </span>
+                      {memo.isImportant && (
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-red-500 text-white">
+                          重要
+                        </span>
+                      )}
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${statusBadge[status] ?? 'bg-gray-100 text-gray-600'}`}>
+                        {status}
+                      </span>
+                      {unconfirmed && filter === 'active' && (
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-500 text-white">
+                          要確認
+                        </span>
+                      )}
+                    </div>
 
-                  {/* タイトル */}
-                  <p className="text-sm font-semibold text-gray-800 truncate">
-                    {memo.title}
-                  </p>
+                    {/* タイトル */}
+                    <p className={`text-sm font-semibold truncate ${filter === 'archived' ? 'text-gray-400' : 'text-gray-800'}`}>
+                      {memo.title}
+                    </p>
 
-                  {/* 下段: 投稿者 + 日時 */}
-                  <div className="flex items-center gap-2 mt-1.5">
-                    <span className="text-xs text-gray-400">{memo.authorName}</span>
-                    <span className="text-xs text-gray-300">|</span>
-                    <span className="text-xs text-gray-400">
-                      {formatDate(memo.createdAt)}
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            ))}
+                    {/* 下段: 投稿者 + 日時 + 確認人数 */}
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <span className="text-xs text-gray-400">{memo.authorName}</span>
+                      <span className="text-xs text-gray-300">|</span>
+                      <span className="text-xs text-gray-400">{formatDate(memo.createdAt)}</span>
+                      <span className="text-xs text-gray-400 ml-auto">
+                        {(memo.confirmedBy ?? []).length}名確認
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </main>

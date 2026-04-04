@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 
 export default function StoreSetup() {
   const [mode, setMode] = useState<'select' | 'create' | 'join'>('select');
@@ -7,7 +6,7 @@ export default function StoreSetup() {
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-center text-gray-800 mb-2">つなぐ</h1>
+        <h1 className="text-3xl font-bold text-center text-gray-800 mb-2">店つなぎ</h1>
         <p className="text-center text-sm text-gray-500 mb-8">
           店舗を作成するか、招待コードで参加してください
         </p>
@@ -58,7 +57,7 @@ export default function StoreSetup() {
 }
 
 // --- 店舗作成 ---
-import { FormEvent } from 'react';
+import type { FormEvent } from 'react';
 import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
@@ -88,11 +87,21 @@ function StoreCreate() {
 
     try {
       const inviteCode = generateInviteCode();
+      const now = new Date();
+      const trialEnd = new Date(now);
+      trialEnd.setMonth(trialEnd.getMonth() + 2);
+      const trialStartAt = now.toISOString().split('T')[0];
+      const trialEndAt = trialEnd.toISOString().split('T')[0];
+
       const storeRef = await addDoc(collection(db, 'stores'), {
         name: storeName.trim(),
         inviteCode,
         ownerId: user.uid,
         memberIds: [user.uid],
+        plan: 'free',
+        subscriptionStatus: 'trial',
+        trialStartAt,
+        trialEndAt,
         createdAt: serverTimestamp(),
       });
 
@@ -101,6 +110,7 @@ function StoreCreate() {
         email: user.email,
         displayName: user.email?.split('@')[0] ?? '',
         storeId: storeRef.id,
+        role: 'owner',
         createdAt: serverTimestamp(),
       }, { merge: true });
 
@@ -115,7 +125,7 @@ function StoreCreate() {
 
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
-      <h2 className="text-xl font-semibold text-gray-700 text-center">店舗を作成</h2>
+      <h2 className="text-lg font-bold text-gray-900 text-center">店舗を作成</h2>
 
       {error && (
         <div className="bg-red-50 text-red-600 text-sm rounded-lg px-4 py-3">{error}</div>
@@ -132,7 +142,7 @@ function StoreCreate() {
           value={storeName}
           onChange={(e) => setStoreName(e.target.value)}
           className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-base"
-          placeholder="例: カフェつなぐ 渋谷店"
+          placeholder="例: カフェ店つなぎ渋谷店"
         />
       </div>
 
@@ -148,7 +158,9 @@ function StoreCreate() {
 }
 
 // --- 店舗参加 ---
-import { query, where, getDocs, updateDoc, arrayUnion } from 'firebase/firestore';
+import { query, where, getDocs, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { checkMemberLimit } from '../lib/memberLimit';
+import type { Store } from '../types';
 
 function StoreJoin() {
   const { user } = useAuth();
@@ -165,6 +177,17 @@ function StoreJoin() {
     setLoading(true);
 
     try {
+      // 既に店舗に所属しているか確認
+      const userSnap = await getDoc(doc(db, 'users', user.uid));
+      if (userSnap.exists()) {
+        const userData = userSnap.data();
+        if (userData.storeId) {
+          setError('既に別の店舗に所属しています。マイページから「店舗を抜ける」を行ってから参加してください。');
+          setLoading(false);
+          return;
+        }
+      }
+
       const q = query(collection(db, 'stores'), where('inviteCode', '==', code));
       const snapshot = await getDocs(q);
 
@@ -175,19 +198,42 @@ function StoreJoin() {
       }
 
       const storeDoc = snapshot.docs[0];
+      const storeObj = { id: storeDoc.id, ...storeDoc.data() } as Store;
+
+      // 削除済み店舗チェック
+      if (storeObj.isDeleted) {
+        setError('この店舗は削除されています');
+        setLoading(false);
+        return;
+      }
+
+      // メンバー上限チェック
+      const limitCheck = checkMemberLimit(storeObj);
+      if (!limitCheck.ok) {
+        setError(limitCheck.message);
+        setLoading(false);
+        return;
+      }
 
       // 店舗のメンバーに追加
       await updateDoc(doc(db, 'stores', storeDoc.id), {
         memberIds: arrayUnion(user.uid),
       });
 
-      // ユーザープロフィールを作成/更新
+      // ユーザープロフィールを作成/更新（displayNameは既存があれば保持）
       await setDoc(doc(db, 'users', user.uid), {
         email: user.email,
-        displayName: user.email?.split('@')[0] ?? '',
         storeId: storeDoc.id,
+        role: 'staff',
         createdAt: serverTimestamp(),
       }, { merge: true });
+
+      // displayNameが未設定の場合のみ設定
+      if (!userSnap.exists() || !userSnap.data()?.displayName) {
+        await updateDoc(doc(db, 'users', user.uid), {
+          displayName: user.email?.split('@')[0] ?? '',
+        });
+      }
 
       navigate('/');
     } catch (err) {
@@ -200,7 +246,7 @@ function StoreJoin() {
 
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
-      <h2 className="text-xl font-semibold text-gray-700 text-center">店舗に参加</h2>
+      <h2 className="text-lg font-bold text-gray-900 text-center">店舗に参加</h2>
 
       {error && (
         <div className="bg-red-50 text-red-600 text-sm rounded-lg px-4 py-3">{error}</div>

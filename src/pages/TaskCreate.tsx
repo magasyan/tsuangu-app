@@ -1,9 +1,13 @@
-import { useState, FormEvent } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { TASK_PRIORITIES, type TaskPriority } from '../types';
+import { getLocalDate } from '../lib/date';
+import { usePlan } from '../hooks/usePlan';
+import { containsBannedWord } from '../lib/contentFilter';
 
 const priorityConfig: Record<TaskPriority, { emoji: string; active: string }> = {
   '至急':   { emoji: '🔴', active: 'border-red-500 bg-red-50 text-red-700' },
@@ -12,13 +16,14 @@ const priorityConfig: Record<TaskPriority, { emoji: string; active: string }> = 
 };
 
 export default function TaskCreate() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const { isRestricted } = usePlan();
   const navigate = useNavigate();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('今日中');
-  const [dueDate, setDueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dueDate, setDueDate] = useState(getLocalDate());
   const [assignee, setAssignee] = useState('全員');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -27,6 +32,10 @@ export default function TaskCreate() {
     e.preventDefault();
     if (!title.trim()) {
       setError('タスク名を入力してください');
+      return;
+    }
+    if (containsBannedWord(`${title} ${description}`)) {
+      setError('不適切な表現が含まれています。内容を見直してください。');
       return;
     }
     setError('');
@@ -39,9 +48,15 @@ export default function TaskCreate() {
         priority,
         dueDate,
         assignee,
+        scope: '全員',
+        status: '未着手',
         isDone: false,
+        isArchived: false,
+        completedBy: null,
+        confirmedBy: null,
+        storeId: profile?.storeId,
         authorId: user?.uid,
-        authorName: user?.email ?? '不明',
+        authorName: profile?.displayName || user?.email || '不明',
         createdAt: serverTimestamp(),
       });
       navigate('/tasks');
@@ -56,7 +71,7 @@ export default function TaskCreate() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ヘッダー */}
-      <header className="bg-white border-b border-gray-200 px-4 pt-12 pb-3">
+      <header className="bg-white px-4 pt-12 pb-3">
         <div className="max-w-lg mx-auto flex items-center justify-between">
           <Link to="/tasks" className="text-blue-500 text-sm">
             キャンセル
@@ -165,13 +180,16 @@ export default function TaskCreate() {
         </fieldset>
 
         {/* 投稿ボタン */}
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full py-3 bg-blue-500 text-white font-semibold rounded-lg hover:bg-blue-600 active:bg-blue-700 disabled:opacity-50 transition-colors text-base"
-        >
-          {loading ? '作成中...' : 'タスクを作成'}
-        </button>
+        {isRestricted ? (
+          <Link to="/plan" className="block w-full py-3 bg-gray-300 text-white font-semibold rounded-lg text-center text-base">
+            プランを選択するとタスクを作成できます
+          </Link>
+        ) : (
+          <button type="submit" disabled={loading}
+            className="w-full py-3 bg-blue-500 text-white font-semibold rounded-lg hover:bg-blue-600 active:bg-blue-700 disabled:opacity-50 transition-colors text-base">
+            {loading ? '作成中...' : 'タスクを作成'}
+          </button>
+        )}
       </form>
     </div>
   );

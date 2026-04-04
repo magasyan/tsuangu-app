@@ -1,15 +1,14 @@
-import { useState, FormEvent } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -17,7 +16,7 @@ export default function Login() {
 
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      navigate('/');
+      // ログイン後はPublicRouteが自動リダイレクト（招待コードがあれば/joinへ、なければ/へ）
     } catch (err: unknown) {
       if (err instanceof Error) {
         const code = (err as { code?: string }).code;
@@ -45,12 +44,13 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-center text-gray-800 mb-8">
-          つなぐ
+        <h1 className="text-3xl font-extrabold text-center text-gray-900 mb-2">
+          店つなぎ
         </h1>
+        <p className="text-sm text-gray-400 text-center mb-8">現場の気づきを、最後までつなぐ</p>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
-          <h2 className="text-xl font-semibold text-gray-700 text-center">
+        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
+          <h2 className="text-lg font-bold text-gray-900 text-center">
             ログイン
           </h2>
 

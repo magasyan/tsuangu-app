@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ユーザープロフィール
+    match /users/{userId} {
+      // 自分自身は常に読み書き可能
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (
+        request.auth.uid == userId
+        || isStoreOwnerOf(userId)
+      );
+    }
+
+    // 店舗
+    match /stores/{storeId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update: if request.auth != null;
+    }
+
+    // メモ（共有投稿）
+    match /memos/{memoId} {
+      allow read: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+      allow create: if request.auth != null
+        && request.resource.data.storeId == getUserStoreId()
+        && request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+    }
+
+    // タスク
+    match /tasks/{taskId} {
+      allow read: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+      allow create: if request.auth != null
+        && request.resource.data.storeId == getUserStoreId();
+      allow update: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+    }
+
+    // 定期タスクテンプレート
+    match /recurringTasks/{templateId} {
+      allow read: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+      allow create: if request.auth != null
+        && request.resource.data.storeId == getUserStoreId();
+      allow update: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+    }
+
+    // マニュアル
+    match /manuals/{manualId} {
+      allow read: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+      allow create: if request.auth != null
+        && request.resource.data.storeId == getUserStoreId();
+      allow update, delete: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+    }
+
+    // シフト
+    match /shifts/{shiftId} {
+      allow read: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+      allow create: if request.auth != null
+        && request.resource.data.storeId == getUserStoreId();
+      allow update, delete: if request.auth != null
+        && resource.data.storeId == getUserStoreId();
+    }
+
+    function getUserStoreId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.storeId;
+    }
+
+    // 対象ユーザーと同じ店舗のオーナーかどうか
+    function isStoreOwnerOf(targetUserId) {
+      let targetUser = get(/databases/$(database)/documents/users/$(targetUserId)).data;
+      let storeData = get(/databases/$(database)/documents/stores/$(targetUser.storeId)).data;
+      return storeData.ownerId == request.auth.uid;
+    }
+  }
+}

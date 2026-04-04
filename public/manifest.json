@@ -1,7 +1,7 @@
 {
-  "name": "つなぐ",
-  "short_name": "つなぐ",
-  "description": "つなぐ - コミュニケーションアプリ",
+  "name": "店つなぎ",
+  "short_name": "店つなぎ",
+  "description": "店つなぎ - コミュニケーションアプリ",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

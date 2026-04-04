@@ -1,7 +1,8 @@
-import { useState, FormEvent } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 export default function Signup() {
   const [email, setEmail] = useState('');
@@ -9,7 +10,7 @@ export default function Signup() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
+
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -29,7 +30,7 @@ export default function Signup() {
 
     try {
       await createUserWithEmailAndPassword(auth, email, password);
-      navigate('/');
+      // 登録後はPublicRouteが自動リダイレクト（招待コードがあれば/joinへ、なければ/へ）
     } catch (err: unknown) {
       console.error('Firebase Signup Error:', err);
       if (err instanceof Error) {
@@ -58,12 +59,13 @@ export default function Signup() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
       <div className="w-full max-w-sm">
-        <h1 className="text-3xl font-bold text-center text-gray-800 mb-8">
-          つなぐ
+        <h1 className="text-3xl font-extrabold text-center text-gray-900 mb-2">
+          店つなぎ
         </h1>
+        <p className="text-sm text-gray-400 text-center mb-8">現場の気づきを、最後までつなぐ</p>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
-          <h2 className="text-xl font-semibold text-gray-700 text-center">
+        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-sm p-6 space-y-4">
+          <h2 className="text-lg font-bold text-gray-900 text-center">
             新規登録
           </h2>
 

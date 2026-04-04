@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import type { User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -9,12 +10,14 @@ interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
+  storeDeleted: boolean;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   profile: null,
   loading: true,
+  storeDeleted: false,
 });
 
 export function useAuth() {
@@ -25,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [storeDeleted, setStoreDeleted] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -32,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!firebaseUser) {
         setProfile(null);
         setLoading(false);
+        setStoreDeleted(false);
       }
     });
     return unsubscribe;
@@ -51,8 +56,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsubscribe;
   }, [user]);
 
+  // 所属店舗が削除済みかチェック
+  useEffect(() => {
+    if (!profile?.storeId) {
+      setStoreDeleted(false);
+      return;
+    }
+    const unsubscribe = onSnapshot(doc(db, 'stores', profile.storeId), (snap) => {
+      if (!snap.exists() || snap.data()?.isDeleted) {
+        setStoreDeleted(true);
+      } else {
+        setStoreDeleted(false);
+      }
+    });
+    return unsubscribe;
+  }, [profile?.storeId]);
+
   return (
-    <AuthContext.Provider value={{ user, profile, loading }}>
+    <AuthContext.Provider value={{ user, profile, loading, storeDeleted }}>
       {children}
     </AuthContext.Provider>
   );

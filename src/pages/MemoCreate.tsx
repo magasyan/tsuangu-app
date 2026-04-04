@@ -1,4 +1,5 @@
-import { useState, FormEvent } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
@@ -13,7 +14,7 @@ import {
 } from '../types';
 
 export default function MemoCreate() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
 
   const [category, setCategory] = useState<MemoCategory>('引き継ぎ');
@@ -43,10 +44,12 @@ export default function MemoCreate() {
         scope,
         isImportant,
         isArchived: false,
-        status: '未対応',
-        readBy: [],
+        status: '未確認',
+        confirmedBy: [],
+        managerConfirmedBy: null,
+        storeId: profile?.storeId,
         authorId: user?.uid,
-        authorName: user?.email ?? '不明',
+        authorName: profile?.displayName || user?.email || '不明',
         createdAt: serverTimestamp(),
       });
       navigate('/memos');
@@ -67,7 +70,7 @@ export default function MemoCreate() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ヘッダー */}
-      <header className="bg-white border-b border-gray-200 px-4 pt-12 pb-3">
+      <header className="bg-white px-4 pt-12 pb-3">
         <div className="max-w-lg mx-auto flex items-center justify-between">
           <Link to="/memos" className="text-blue-500 text-sm">
             キャンセル
