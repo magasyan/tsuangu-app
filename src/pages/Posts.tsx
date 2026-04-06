@@ -123,9 +123,15 @@ export default function Posts() {
                   <Link to={`/memos/${post.id}`}
                     className={`block bg-white rounded-xl border px-4 py-3 active:bg-gray-50 transition-colors ${unconfirmed && filter === 'active' ? 'border-amber-300' : 'border-gray-200'}`}>
                     {/* 画像サムネイル */}
-                    {post.imageUrl && (
+                    {post.imageUrls && post.imageUrls.length > 1 ? (
+                      <div className="grid grid-cols-3 gap-1 mb-2">
+                        {post.imageUrls.map((url, i) => (
+                          <img key={i} src={url} alt="" className="w-full h-20 object-cover rounded-lg" />
+                        ))}
+                      </div>
+                    ) : post.imageUrl ? (
                       <img src={post.imageUrl} alt="" className="w-full h-32 object-cover rounded-lg mb-2" />
-                    )}
+                    ) : null}
 
                     {filter === 'active' ? (
                       <>

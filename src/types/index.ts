@@ -22,6 +22,7 @@ export interface Post {
   title: string;
   body: string;
   imageUrl: string;
+  imageUrls?: string[];
   category?: string;
   label?: PostLabel;
   priority: PostPriority;

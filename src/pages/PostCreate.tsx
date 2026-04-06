@@ -40,28 +40,34 @@ export default function PostCreate() {
       setScope(scopeOptions[0] ?? '全員');
     }
   }, [scopeOptions]);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState('');
+  const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    const total = imageFiles.length + files.length;
+    if (total > 5) {
+      setError('写真は5枚までです');
+      return;
+    }
+    setError('');
+    setImageFiles((prev) => [...prev, ...files]);
+    setImagePreviews((prev) => [...prev, ...files.map((f) => URL.createObjectURL(f))]);
+    if (fileRef.current) fileRef.current.value = '';
   };
 
-  const removeImage = () => {
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(null);
-    setImagePreview('');
-    if (fileRef.current) fileRef.current.value = '';
+  const removeImage = (index: number) => {
+    URL.revokeObjectURL(imagePreviews[index]);
+    setImageFiles((prev) => prev.filter((_, i) => i !== index));
+    setImagePreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim() && !body.trim() && !imageFile) {
+    if (!title.trim() && !body.trim() && imageFiles.length === 0) {
       setError('内容または写真を入力してください');
       return;
     }
@@ -73,13 +79,13 @@ export default function PostCreate() {
     setLoading(true);
 
     try {
-      let imageUrl = '';
+      const imageUrls: string[] = [];
 
-      // 画像アップロード
-      if (imageFile) {
+      // 画像アップロード（複数対応）
+      for (const file of imageFiles) {
         let compressed: Blob;
         try {
-          compressed = await compressImage(imageFile);
+          compressed = await compressImage(file);
         } catch {
           setError('画像の圧縮に失敗しました。別の画像をお試しください。');
           setLoading(false);
@@ -87,10 +93,11 @@ export default function PostCreate() {
         }
 
         try {
-          const path = `posts/${profile?.storeId}/${Date.now()}.jpg`;
+          const path = `posts/${profile?.storeId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
           const storageRef = ref(storage, path);
           await uploadBytes(storageRef, compressed);
-          imageUrl = await getDownloadURL(storageRef);
+          const url = await getDownloadURL(storageRef);
+          imageUrls.push(url);
         } catch {
           setError('画像のアップロードに失敗しました。通信状況を確認してください。');
           setLoading(false);
@@ -101,7 +108,8 @@ export default function PostCreate() {
       await addDoc(collection(db, 'memos'), {
         title: title.trim(),
         body: body.trim(),
-        imageUrl,
+        imageUrl: imageUrls[0] ?? '',
+        imageUrls,
         label,
         priority,
         scope,
@@ -157,18 +165,23 @@ export default function PostCreate() {
 
         {/* 写真 */}
         <div>
-          {imagePreview ? (
-            <div className="relative">
-              <img src={imagePreview} alt="プレビュー" className="w-full rounded-2xl object-cover max-h-52" />
-              <button
-                type="button"
-                onClick={removeImage}
-                className="absolute top-2 right-2 w-8 h-8 bg-black/50 text-white rounded-full flex items-center justify-center text-sm"
-              >
-                ✕
-              </button>
+          {imagePreviews.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 mb-2">
+              {imagePreviews.map((src, i) => (
+                <div key={i} className="relative">
+                  <img src={src} alt={`プレビュー${i + 1}`} className="w-full h-24 rounded-xl object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removeImage(i)}
+                    className="absolute top-1 right-1 w-6 h-6 bg-black/50 text-white rounded-full flex items-center justify-center text-xs"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
             </div>
-          ) : (
+          )}
+          {imagePreviews.length < 5 && (
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -178,10 +191,10 @@ export default function PostCreate() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
               </svg>
-              写真で共有する
+              {imagePreviews.length === 0 ? '写真で共有する' : '写真を追加する'}
             </button>
           )}
-          <input ref={fileRef} type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
+          <input ref={fileRef} type="file" accept="image/*" multiple onChange={handleImageSelect} className="hidden" />
         </div>
 
         {/* タイトル */}

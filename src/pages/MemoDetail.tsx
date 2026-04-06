@@ -229,9 +229,15 @@ export default function MemoDetail() {
 
       <main className="max-w-lg mx-auto px-4 py-4 space-y-4">
         {/* 写真 */}
-        {memo.imageUrl && (
+        {memo.imageUrls && memo.imageUrls.length > 0 ? (
+          <div className={`grid gap-2 ${memo.imageUrls.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {memo.imageUrls.map((url, i) => (
+              <img key={i} src={url} alt="" className="w-full rounded-2xl object-cover max-h-64" />
+            ))}
+          </div>
+        ) : memo.imageUrl ? (
           <img src={memo.imageUrl} alt="" className="w-full rounded-2xl object-cover max-h-64" />
-        )}
+        ) : null}
 
         {/* タグ行 */}
         <div className="flex items-center gap-2 flex-wrap">
